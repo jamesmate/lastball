@@ -30,7 +30,7 @@ npm run build      # typecheck + production build with service worker
 
 ## Connect real data
 
-1. Create a Supabase project, then run `supabase/migrations/0001_init.sql` and then `0002_contact_and_trust.sql` in the SQL editor, in that order. Together they turn on PostGIS and create the tables, the `ranges_near` / `range_by_id` functions, the RLS policies, and the contact and data-trust fields.
+1. Create a Supabase project, then run `supabase/migrations/0001_init.sql`, `0002_contact_and_trust.sql` and `0003_grants.sql` in the SQL editor, in that order. Together they turn on PostGIS and create the tables, the `ranges_near` / `range_by_id` functions, the RLS policies, and the contact and data-trust fields.
 2. `cp .env.example .env` and fill in:
    - `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` for the app
    - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `ANTHROPIC_API_KEY` for the pipeline. These are never sent to the browser.
