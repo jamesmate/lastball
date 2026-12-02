@@ -145,9 +145,17 @@ export async function checkProvider(): Promise<void> {
   } catch {
     throw new Error(`Can't reach Ollama at ${OLLAMA_URL}. Open the Ollama app (or run "ollama serve") and try again.`);
   }
-  const { models = [] } = (await res.json()) as { models?: { name: string }[] };
-  const want = OLLAMA_MODEL.includes(':') ? OLLAMA_MODEL : `${OLLAMA_MODEL}:latest`;
-  if (!models.some((m) => m.name === want)) {
-    throw new Error(`Ollama doesn't have "${OLLAMA_MODEL}" yet. Run: ollama pull ${OLLAMA_MODEL}`);
+  const { models = [] } = (await res.json()) as { models?: { name: string; model?: string }[] };
+  const names = models.flatMap((m) => [m.name, m.model ?? '']).filter(Boolean);
+  const want = OLLAMA_MODEL.trim();
+  const has = names.some((n) => n === want || n === `${want}:latest` || n.replace(/:latest$/, '') === want);
+  if (!has) {
+    const list = [...new Set(models.map((m) => m.name))];
+    throw new Error(
+      `Ollama at ${OLLAMA_URL} doesn't have "${want}".\n` +
+      `  Models it has: ${list.length ? list.join(', ') : '(none)'}\n` +
+      `  Either run: ollama pull ${want}\n` +
+      `  or set OLLAMA_MODEL in .env to one of the models above.`
+    );
   }
 }
