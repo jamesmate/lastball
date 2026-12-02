@@ -7,6 +7,7 @@
  *   npm run extract                       # ranges never extracted, or older than 30 days
  *   npm run extract -- --dry-run          # print what it would save
  *   npm run extract -- --limit 3          # just the first few (handy for testing)
+ *   npm run extract -- --debug            # show pages read and the text sent to the model
  *   npm run extract -- --all              # re-extract everything
  *   npm run extract -- --provider ollama  # or anthropic
  *
@@ -16,6 +17,7 @@
 import { db } from './lib/db';
 import { checkProvider, extractDetails, maxPageChars, modelLabel } from './lib/llm';
 import type { Extracted } from './lib/normalize';
+import { htmlToText, linksOn, pageKey, relevantPassages, type Page } from './lib/crawl';
 
 const STALE_DAYS = 30;
 const all = process.argv.includes('--all');
@@ -23,51 +25,59 @@ const dryRun = process.argv.includes('--dry-run');
 const limitArg = process.argv.indexOf('--limit');
 const limit = limitArg > -1 ? Number(process.argv[limitArg + 1]) : Infinity;
 
-const RELEVANT = /(range|practice|academy|driving|hours|opening|price|rates|fees|tuition|facilit)/i;
+const debug = process.argv.includes('--debug');
+const MAX_PAGES = 10;
+const UA = 'Mozilla/5.0 (compatible; LastBall/0.1; +range finder reading public opening hours)';
 
-function htmlToText(html: string): string {
-  return html
-    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-    .replace(/<(br|p|div|li|tr|h\d)[^>]*>/gi, '\n')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&#39;|&rsquo;/g, "'")
-    .replace(/[ \t]+/g, ' ')
-    .replace(/\n\s*\n+/g, '\n')
-    .trim();
-}
+type Fetched = { html: string } | { error: string };
 
-function relevantLinks(html: string, base: string): string[] {
-  const out = new Set<string>();
-  for (const m of html.matchAll(/<a[^>]+href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
-    const [, href, label] = m;
-    if (!RELEVANT.test(href) && !RELEVANT.test(label)) continue;
-    try {
-      const u = new URL(href, base);
-      if (u.hostname === new URL(base).hostname) out.add(u.toString());
-    } catch { /* ignore bad hrefs */ }
-  }
-  return [...out].slice(0, 3);
-}
-
-async function fetchPage(url: string): Promise<string | null> {
+async function fetchPage(url: string): Promise<Fetched> {
   try {
     const res = await fetch(url, {
-      headers: { 'User-Agent': 'LastBall/0.1 (+range finder; reads public opening hours)' },
+      headers: { 'User-Agent': UA, Accept: 'text/html,application/xhtml+xml', 'Accept-Language': 'en' },
+      redirect: 'follow',
       signal: AbortSignal.timeout(15_000)
     });
-    if (!res.ok || !(res.headers.get('content-type') ?? '').includes('html')) return null;
-    return await res.text();
-  } catch {
-    return null;
+    if (!res.ok) return { error: `HTTP ${res.status}${res.status === 403 ? ' (blocks automated readers)' : ''}` };
+    if (!(res.headers.get('content-type') ?? '').includes('html')) return { error: 'not an HTML page' };
+    return { html: await res.text() };
+  } catch (e) {
+    return { error: (e as Error).name === 'TimeoutError' ? 'timed out' : (e as Error).message };
   }
+}
+
+/** Breadth-first over the venue's own site, most range-like links first. */
+async function crawl(start: string): Promise<{ pages: Page[]; error?: string }> {
+  const pages: Page[] = [];
+  const queue: { url: string; score: number; depth: number }[] = [{ url: start, score: 100, depth: 0 }];
+  const seen = new Set<string>([pageKey(start)]);
+  let firstError: string | undefined;
+  while (queue.length && pages.length < MAX_PAGES) {
+    queue.sort((a, b) => b.score - a.score);
+    const next = queue.shift()!;
+    const got = await fetchPage(next.url);
+    if ('error' in got) { if (!pages.length) firstError = got.error; continue; }
+    const text = htmlToText(got.html);
+    pages.push({ url: next.url, text });
+    if (debug) console.log(`      read ${next.url} (${text.length} chars, score ${next.score})`);
+    if (next.depth >= 2) continue;
+    for (const l of linksOn(got.html, next.url, start)) {
+      if (seen.has(pageKey(l.url))) continue;
+      seen.add(pageKey(l.url));
+      queue.push({ url: l.url, score: l.score - next.depth, depth: next.depth + 1 });
+    }
+  }
+  return { pages, error: pages.length ? undefined : firstError };
 }
 
 const toMin = (t?: string | null) => (t ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)) : null);
 
-async function extract(name: string, pages: { url: string; text: string }[]): Promise<Extracted | null> {
-  const body = pages.map((p) => `### ${p.url}\n${p.text}`).join('\n\n').slice(0, maxPageChars);
-  return extractDetails(name, body);
+async function extract(name: string, pages: Page[]): Promise<{ x: Extracted | null; chars: number }> {
+  // Send the passages that matter; fall back to the start of the pages if none matched.
+  let body = relevantPassages(pages, maxPageChars);
+  if (body.length < 200) body = pages.map((p) => `[${p.url}]\n${p.text}`).join('\n\n').slice(0, maxPageChars);
+  if (debug) console.log(`      sending ${body.length} chars to the model:\n${body.slice(0, 1500).replace(/^/gm, '      | ')}${body.length > 1500 ? '\n      | …' : ''}`);
+  return { x: await extractDetails(name, body), chars: body.length };
 }
 
 async function main() {
@@ -81,19 +91,19 @@ async function main() {
   console.log(`${ranges.length} venues to read with ${modelLabel}${dryRun ? ' (dry run)' : ''}.`);
 
   for (const r of ranges) {
-    const home = await fetchPage(r.website!);
-    if (!home) { console.log(`  – ${r.name}: website unreachable`); continue; }
-    const pages = [{ url: r.website!, text: htmlToText(home) }];
-    for (const link of relevantLinks(home, r.website!)) {
-      const html = await fetchPage(link);
-      if (html) pages.push({ url: link, text: htmlToText(html) });
-    }
+    if (debug) console.log(`  · ${r.name}: ${r.website}`);
+    const { pages, error: crawlError } = await crawl(r.website!);
+    if (!pages.length) { console.log(`  – ${r.name}: website unreachable (${crawlError ?? 'no pages'})`); continue; }
+    const totalChars = pages.reduce((n, p) => n + p.text.length, 0);
+    if (totalChars < 500) console.log(`    ${r.name}: site returned almost no text — probably built with JavaScript; needs a browser-based reader`);
 
     let x: Extracted | null = null;
-    try { x = await extract(r.name, pages); } catch (e) { console.warn(`  ✗ ${r.name}: ${(e as Error).message}`); continue; }
+    let chars = 0;
+    try { ({ x, chars } = await extract(r.name, pages)); } catch (e) { console.warn(`  ✗ ${r.name}: ${(e as Error).message}`); continue; }
     if (!x) { console.warn(`  ✗ ${r.name}: no structured output`); continue; }
 
-    const source = pages.find((p) => /\d{1,2}[:.]\d{2}/.test(p.text) && RELEVANT.test(p.url))?.url ?? r.website!;
+    const hoursPage = pages.find((p) => relevantPassages([p], 400).length > 0);
+    const source = hoursPage?.url ?? r.website!;
     const update = {
       ball_price: x.ball_price ?? null,
       rental_clubs: x.rental_clubs ?? null,
@@ -109,7 +119,8 @@ async function main() {
       source_url: source,
       extracted_at: new Date().toISOString(),
       extraction_confidence: x.confidence,
-      ...(x.has_practice_range === true ? { hidden: false } : x.has_practice_range === false ? { hidden: true } : {})
+      // Only hide a venue when the model is confident it has no range.
+      ...(x.has_practice_range === true ? { hidden: false } : x.has_practice_range === false && x.confidence >= 0.7 ? { hidden: true } : {})
     };
     // Keep only stated values so a vague page doesn't wipe good data.
     const stated = Object.fromEntries(Object.entries(update).filter(([, v]) => v !== null));
@@ -124,7 +135,8 @@ async function main() {
         })
       : [];
 
-    console.log(`  ✓ ${r.name}: ${hours.length} days of hours, confidence ${x.confidence.toFixed(2)}${x.has_practice_range === false ? ' — no range, hiding' : ''}`);
+    const found = [x.ball_price && 'price', x.rental_clubs != null && 'rentals', x.floodlit != null && 'lights'].filter(Boolean).join(', ');
+    console.log(`  ✓ ${r.name}: ${hours.length} days of hours${found ? `, ${found}` : ''} · confidence ${x.confidence.toFixed(2)} · read ${pages.length} pages, sent ${chars} chars${'hidden' in stated && stated.hidden ? ' — no range, hiding' : ''}`);
     if (dryRun) { console.dir({ stated, hours }, { depth: 4 }); continue; }
 
     await db.from('ranges').update(stated).eq('id', r.id);

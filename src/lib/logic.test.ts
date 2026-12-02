@@ -117,3 +117,32 @@ describe('extractor output cleanup', () => {
     expect(x.confidence).toBe(0.8);
   });
 });
+
+import { linksOn, relevantPassages, scoreLink } from '../../scripts/lib/crawl';
+
+describe('finding range hours on a club website', () => {
+  it('follows range and facility links before others, skips junk', () => {
+    expect(scoreLink('/creek/academy/facilities/', 'Facilities')).toBeGreaterThan(0);
+    expect(scoreLink('/egc/golf/courses-and-academy/trackman-range/', 'Trackman Range')).toBeGreaterThan(scoreLink('/egc/academy/', 'Academy'));
+    expect(scoreLink('/careers/', 'Careers')).toBe(0);
+    expect(scoreLink('/menu.pdf', 'Driving range prices')).toBe(0);
+    const html = `<a href="/weddings/">Weddings</a><a href="/academy/facilities/">Practice Facilities</a>
+      <a href="https://other.com/range">Range</a><a href="/academy/">Academy</a>`;
+    const links = linksOn(html, 'https://www.club.example/', 'https://www.club.example/');
+    expect(links.map((l) => l.url)).toEqual(['https://www.club.example/academy/facilities/', 'https://www.club.example/academy/']);
+  });
+  it('keeps the range passage and drops the restaurant one', () => {
+    const page = {
+      url: 'https://club.example/academy/facilities/',
+      text: [
+        'Welcome to the club', 'Restaurant', 'Lunch served 12:00 – 15:00 daily', 'Book a table',
+        ...Array(12).fill('Lorem ipsum about the clubhouse'),
+        'The 36-bay driving range includes high quality range balls.',
+        'Opening Hours', '6.30am – 10.00pm daily (last bucket 9.30pm)', 'Prices', 'AED 40 per bucket'
+      ].join('\n')
+    };
+    const out = relevantPassages([page], 2000);
+    expect(out).toContain('last bucket 9.30pm');
+    expect(out.indexOf('driving range')).toBeLessThan(out.indexOf('Lunch') === -1 ? Infinity : out.indexOf('Lunch'));
+  });
+});
