@@ -47,15 +47,54 @@ interface El {
   tags?: Record<string, string>;
 }
 
+// Public Overpass servers are often busy. Rotate between mirrors and back off
+// (5s, 10s, 20s, …) before giving up. Override with --endpoint <url>.
+const endpointArg = process.argv.indexOf('--endpoint');
+const ENDPOINTS = endpointArg > -1
+  ? [process.argv[endpointArg + 1]]
+  : [
+      'https://overpass-api.de/api/interpreter',
+      'https://overpass.kumi.systems/api/interpreter',
+      'https://overpass.private.coffee/api/interpreter',
+      'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
+    ];
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function overpass(q: string, attempts = 8): Promise<{ elements: El[] }> {
+  let wait = 5_000;
+  let last = '';
+  for (let i = 0; i < attempts; i++) {
+    const url = ENDPOINTS[i % ENDPOINTS.length];
+    const host = new URL(url).hostname;
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'LastBall/0.1 (range finder prototype)' },
+        body: new URLSearchParams({ data: q }),
+        signal: AbortSignal.timeout(90_000)
+      });
+      if (res.ok) {
+        const json = (await res.json()) as { elements?: El[]; remark?: string };
+        if (json.elements) return { elements: json.elements };
+        last = json.remark ?? 'no elements in response';
+      } else {
+        last = `HTTP ${res.status}`;
+      }
+    } catch (e) {
+      last = (e as Error).message;
+    }
+    if (i < attempts - 1) {
+      console.log(`  ${host} busy (${last}). Retrying in ${wait / 1000}s on another server…`);
+      await sleep(wait);
+      wait = Math.min(wait * 2, 60_000);
+    }
+  }
+  throw new Error(`All Overpass servers failed. Last error: ${last}. Try again in a few minutes.`);
+}
+
 async function main() {
   console.log(`Querying OpenStreetMap for ${areaName}…`);
-  const res = await fetch('https://overpass-api.de/api/interpreter', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'LastBall/0.1 (range finder prototype)' },
-    body: new URLSearchParams({ data: query })
-  });
-  if (!res.ok) throw new Error(`Overpass ${res.status}: ${await res.text()}`);
-  const { elements } = (await res.json()) as { elements: El[] };
+  const { elements } = await overpass(query);
 
   const rows = elements
     .map((el) => {
