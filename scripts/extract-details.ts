@@ -17,7 +17,7 @@
 import { db } from './lib/db';
 import { checkProvider, extractDetails, maxPageChars, modelLabel } from './lib/llm';
 import type { Extracted } from './lib/normalize';
-import { htmlToText, linksOn, pageKey, relevantPassages, type Page } from './lib/crawl';
+import { htmlToText, isBlockPage, linksOn, pageKey, relevantPassages, robotsAllows, type Page } from './lib/crawl';
 
 const STALE_DAYS = 30;
 const all = process.argv.includes('--all');
@@ -26,7 +26,10 @@ const limitArg = process.argv.indexOf('--limit');
 const limit = limitArg > -1 ? Number(process.argv[limitArg + 1]) : Infinity;
 
 const debug = process.argv.includes('--debug');
-const MAX_PAGES = 10;
+const MAX_PAGES = 8;
+/** Pause between requests to the same site, so we read like a person, not a scraper. */
+const PAGE_DELAY_MS = 2_000;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const UA = 'Mozilla/5.0 (compatible; LastBall/0.1; +range finder reading public opening hours)';
 
 type Fetched = { html: string } | { error: string };
@@ -46,18 +49,40 @@ async function fetchPage(url: string): Promise<Fetched> {
   }
 }
 
-/** Breadth-first over the venue's own site, most range-like links first. */
-async function crawl(start: string): Promise<{ pages: Page[]; error?: string }> {
+/** Breadth-first over the venue's own site, most range-like links first. Stops if the site starts blocking us. */
+async function crawl(start: string): Promise<{ pages: Page[]; error?: string; blocked?: boolean }> {
   const pages: Page[] = [];
   const queue: { url: string; score: number; depth: number }[] = [{ url: start, score: 100, depth: 0 }];
   const seen = new Set<string>([pageKey(start)]);
   let firstError: string | undefined;
+
+  let robots = '';
+  try {
+    const r = await fetch(new URL('/robots.txt', start), { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(8_000) });
+    if (r.ok) robots = await r.text();
+  } catch { /* no robots.txt = allowed */ }
+
+  let first = true;
   while (queue.length && pages.length < MAX_PAGES) {
     queue.sort((a, b) => b.score - a.score);
     const next = queue.shift()!;
+    if (robots && !robotsAllows(robots, new URL(next.url).pathname)) {
+      if (debug) console.log(`      skip ${next.url} (robots.txt)`);
+      continue;
+    }
+    if (!first) await sleep(PAGE_DELAY_MS);
+    first = false;
     const got = await fetchPage(next.url);
-    if ('error' in got) { if (!pages.length) firstError = got.error; continue; }
+    if ('error' in got) {
+      if (/HTTP 403|HTTP 429/.test(got.error)) return { pages, error: got.error, blocked: true };
+      if (!pages.length) firstError = got.error;
+      continue;
+    }
     const text = htmlToText(got.html);
+    if (isBlockPage(text)) {
+      if (debug) console.log(`      blocked at ${next.url} (bot protection page) — stopping this site`);
+      return { pages, error: 'bot protection (CAPTCHA)', blocked: true };
+    }
     pages.push({ url: next.url, text });
     if (debug) console.log(`      read ${next.url} (${text.length} chars, score ${next.score})`);
     if (next.depth >= 2) continue;
@@ -90,9 +115,15 @@ async function main() {
   const ranges = data.slice(0, limit);
   console.log(`${ranges.length} venues to read with ${modelLabel}${dryRun ? ' (dry run)' : ''}.`);
 
+  let blockedCount = 0;
   for (const r of ranges) {
     if (debug) console.log(`  · ${r.name}: ${r.website}`);
-    const { pages, error: crawlError } = await crawl(r.website!);
+    const { pages, error: crawlError, blocked } = await crawl(r.website!);
+    if (blocked) {
+      blockedCount++;
+      console.log(`  – ${r.name}: site blocks automated reading (${crawlError}). Left for golfers or another source.`);
+      if (!pages.length) continue;
+    }
     if (!pages.length) { console.log(`  – ${r.name}: website unreachable (${crawlError ?? 'no pages'})`); continue; }
     const totalChars = pages.reduce((n, p) => n + p.text.length, 0);
     if (totalChars < 500) console.log(`    ${r.name}: site returned almost no text — probably built with JavaScript; needs a browser-based reader`);
@@ -146,6 +177,7 @@ async function main() {
       else await db.from('ranges').update({ hours_source: 'website' }).eq('id', r.id);
     }
   }
+  if (blockedCount) console.log(`\n${blockedCount} site(s) blocked automated reading. We don't get around bot protection; those venues stay "Hours unknown" until a golfer or another source fills them in.`);
 }
 
 main().catch((err) => { console.error(err); process.exit(1); });

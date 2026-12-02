@@ -65,7 +65,7 @@ export function linksOn(html: string, pageUrl: string, root: string): { url: str
   return [...out.values()].sort((a, b) => b.score - a.score);
 }
 
-const TIME = /\b(\d{1,2}([:.]\d{2})?\s*(am|pm)|\d{1,2}[:.]\d{2}|midnight|noon)\b/i;
+const TIME = /\b(\d{1,2}([:.]\d{2})?\s*(am|pm)\b|\d{1,2}[:.]\d{2}\b|midnight\b|noon\b)/i;
 const MONEY = /\b(aed|dhs?|usd|hkd|eur|gbp|krw|zar|\$|€|£)\s?\d|\d+\s?(aed|dhs?|balls)\b/i;
 
 /**
@@ -89,7 +89,7 @@ export function relevantPassages(pages: Page[], maxChars: number): string {
       seen.add(key);
       const block = `[${p.url}]\n${window}`;
       if (isRange) strong.push(block);
-      else if (/(opening|hours|timings|price|rates)/i.test(window)) weak.push(block);
+      else if (/\b(opening|hours|timings|prices?|rates)\b/i.test(window)) weak.push(block);
       else continue;
       i += 5; // the next few lines are already in this passage
     }
@@ -102,4 +102,35 @@ export function relevantPassages(pages: Page[], maxChars: number): string {
     used += b.length + 2;
   }
   return out.join('\n\n');
+}
+
+/**
+ * Bot-protection and error pages that come back as HTTP 200. Their text must
+ * never reach the model, and the site should be left alone for this run.
+ */
+const BLOCK_PAGE = /(captcha|are you a robot|you are a bot|think that you are a bot|request unblock|access denied|attention required|verify you are human|checking your browser|ddos protection|incident id:)/i;
+
+export function isBlockPage(text: string): boolean {
+  return BLOCK_PAGE.test(text.slice(0, 3000));
+}
+
+/**
+ * Minimal robots.txt check for the "*" user agent: we stay off paths the
+ * site asks crawlers to avoid. Unreadable robots.txt = allowed.
+ */
+export function robotsAllows(robotsTxt: string, path: string): boolean {
+  let applies = false;
+  const disallow: string[] = [];
+  const allow: string[] = [];
+  for (const raw of robotsTxt.split(/\r?\n/)) {
+    const line = raw.replace(/#.*/, '').trim();
+    const m = /^(user-agent|disallow|allow)\s*:\s*(.*)$/i.exec(line);
+    if (!m) continue;
+    const [, key, value] = m;
+    if (key.toLowerCase() === 'user-agent') { applies = value.trim() === '*'; continue; }
+    if (!applies || !value) continue;
+    (key.toLowerCase() === 'disallow' ? disallow : allow).push(value.trim());
+  }
+  const longest = (rules: string[]) => Math.max(-1, ...rules.filter((r) => path.startsWith(r.replace(/\*$/, ''))).map((r) => r.length));
+  return longest(allow) >= longest(disallow);
 }

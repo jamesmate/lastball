@@ -146,3 +146,23 @@ describe('finding range hours on a club website', () => {
     expect(out.indexOf('driving range')).toBeLessThan(out.indexOf('Lunch') === -1 ? Infinity : out.indexOf('Lunch'));
   });
 });
+
+import { isBlockPage, robotsAllows } from '../../scripts/lib/crawl';
+
+describe('polite crawling', () => {
+  it('recognises bot-protection pages served as normal pages', () => {
+    expect(isBlockPage('Radware Captcha Page\nWe apologize for the inconvenience...\n...but your activity and behavior on this site made us think that you are a bot.')).toBe(true);
+    expect(isBlockPage('Attention Required! | Cloudflare')).toBe(true);
+    expect(isBlockPage('Driving range open 6am-10pm daily')).toBe(false);
+  });
+  it('honours robots.txt for all crawlers', () => {
+    const robots = 'User-agent: Googlebot\nDisallow: /\n\nUser-agent: *\nDisallow: /members/\nAllow: /members/rates/';
+    expect(robotsAllows(robots, '/academy/facilities/')).toBe(true);
+    expect(robotsAllows(robots, '/members/login')).toBe(false);
+    expect(robotsAllows(robots, '/members/rates/range')).toBe(true);
+  });
+  it('does not mistake old news dates or "celebrates" for hours and prices', () => {
+    const text = '18 Apr 2014\nAl Badia Golf Club celebrates the arrival of their new golf carts\n4 Apr 2014\nResults of the 2014 Club Championships';
+    expect(relevantPassages([{ url: 'x', text }], 2000)).toBe('');
+  });
+});
