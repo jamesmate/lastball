@@ -33,20 +33,22 @@ npm run build      # typecheck + production build with service worker
 1. Create a Supabase project, then run `supabase/migrations/0001_init.sql`, `0002_contact_and_trust.sql` and `0003_grants.sql` in the SQL editor, in that order. Together they turn on PostGIS and create the tables, the `ranges_near` / `range_by_id` functions, the RLS policies, and the contact and data-trust fields.
 2. `cp .env.example .env` and fill in:
    - `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` for the app
-   - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `ANTHROPIC_API_KEY` for the pipeline. These are never sent to the browser.
+   - `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (a `sb_secret_...` key) for the pipeline. These are never sent to the browser.
+   - For reading venue websites, either install [Ollama](https://ollama.com) and run `ollama pull qwen2.5:7b` (free, runs on your machine), or set `ANTHROPIC_API_KEY` to use Claude.
 3. Seed and enrich:
 
 ```bash
 npm run seed:osm                  # Dubai driving ranges + golf courses from OpenStreetMap
-npm run extract -- --dry-run      # preview what Claude pulls from venue websites
+npm run extract -- --dry-run --limit 3   # preview a few venues first
 npm run extract                   # save hours, last ball, prices, rentals, lights
+npm run extract -- --provider anthropic  # switch to Claude later
 npm run seed:osm -- --area hongkong   # also: sotogrande, richmond
 ```
 
 ### How the data works
 
 - **OpenStreetMap** gives locations, names, websites and sometimes `opening_hours`. Plain golf courses are imported **hidden** until the extractor confirms they have a practice range.
-- **The venue's own website** is read by `scripts/extract-details.ts`. It fetches the homepage plus up to 3 linked pages that look relevant (range, practice, hours, prices), then Claude fills a strict schema. Only facts stated on the page are saved. Hours are only written when confidence is at least 0.6, and each row keeps `source_url` and `extracted_at`.
+- **The venue's own website** is read by `scripts/extract-details.ts`. It fetches the homepage plus up to 3 linked pages that look relevant (range, practice, hours, prices), then the model (local Ollama or Claude) fills a strict schema, and `scripts/lib/normalize.ts` cleans up its answer (times, days, yes/no values). Only facts stated on the page are saved. Hours are only written when confidence is at least 0.6, and each row keeps `source_url` and `extracted_at`.
 - **Golfers** confirm or correct listings from the detail screen. A "correct" answer updates `last_verified_at`.
 - Re-running is safe. Rows are keyed on `osm_id`, and blank values never overwrite good ones.
 

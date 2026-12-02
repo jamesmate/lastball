@@ -80,3 +80,40 @@ describe('data trust', () => {
     expect(late.map((r) => r.range.id)).not.toContain('demo-desert');
   });
 });
+
+import { normalizeExtracted, normTime } from '../../scripts/lib/normalize';
+
+describe('extractor output cleanup', () => {
+  it('reads the time formats local models produce', () => {
+    expect(normTime('6:00 AM')).toBe('06:00');
+    expect(normTime('10.30pm')).toBe('22:30');
+    expect(normTime('22:00')).toBe('22:00');
+    expect(normTime('12am')).toBe('00:00');
+    expect(normTime('midnight')).toBe('00:00');
+    expect(normTime('sunset')).toBeNull();
+  });
+  it('coerces loose types and drops half-filled days', () => {
+    const x = normalizeExtracted({
+      has_practice_range: 'yes',
+      hours: [
+        { weekday: 'Monday', open: '6am', close: '10:30 pm', last_ball: '10pm', closed: false },
+        { weekday: 2, open: '06:00', close: null },          // incomplete → dropped
+        { weekday: 'fri', closed: true },
+        { weekday: 9, open: '06:00', close: '22:00' }         // invalid day → dropped
+      ],
+      rental_clubs: 'no',
+      ball_price: 'N/A',
+      email: 'not an email',
+      confidence: '0.8'
+    })!;
+    expect(x.has_practice_range).toBe(true);
+    expect(x.hours).toEqual([
+      { weekday: 1, open: '06:00', close: '22:30', last_ball: '22:00', closed: false },
+      { weekday: 5, open: null, close: null, last_ball: null, closed: true }
+    ]);
+    expect(x.rental_clubs).toBe(false);
+    expect(x.ball_price).toBeNull();
+    expect(x.email).toBeNull();
+    expect(x.confidence).toBe(0.8);
+  });
+});
