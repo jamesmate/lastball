@@ -65,8 +65,13 @@ drop trigger if exists verification_touch on public.verifications;
 create trigger verification_touch after insert on public.verifications
   for each row execute function public.on_verification();
 
--- Shape returned to the app.
-create or replace view public.ranges_api as
+-- Shape returned to the app. Dropped first so this file can be re-run,
+-- even after 0002 has replaced these with wider versions.
+drop function if exists public.ranges_near(double precision, double precision, integer);
+drop function if exists public.range_by_id(uuid);
+drop view if exists public.ranges_api;
+
+create view public.ranges_api as
 select
   r.id, r.name,
   st_y(r.location::geometry) as lat,
@@ -84,7 +89,7 @@ select
 from public.ranges r
 where not r.hidden;
 
-create or replace function public.ranges_near(p_lat double precision, p_lng double precision, p_radius_m integer)
+create function public.ranges_near(p_lat double precision, p_lng double precision, p_radius_m integer)
 returns table (
   id uuid, name text, lat double precision, lng double precision, address text, website text, phone text,
   timezone text, rental_clubs boolean, floodlit boolean, covered_bays boolean, ball_tracking boolean,
@@ -100,7 +105,7 @@ language sql stable security definer set search_path = public as $$
   limit 200;
 $$;
 
-create or replace function public.range_by_id(p_id uuid)
+create function public.range_by_id(p_id uuid)
 returns setof json
 language sql stable security definer set search_path = public as $$
   select row_to_json(x) from (
