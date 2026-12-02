@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { Range } from '../lib/types';
 import { rangesNear } from '../lib/api';
-import { detourMins, estDriveMins, progressAlong } from '../lib/geo';
+import { detourMins, estDriveMins } from '../lib/geo';
 import { fmt, lastBallFor, weekdayIn } from '../lib/time';
 import { useSettings } from '../lib/store';
 import { PlaceField } from '../components/PlaceField';
 import { IconBack, IconBriefcase, IconHome } from '../components/Icons';
+import { RangeMap } from '../components/RangeMap';
 
 type Mode = 'work' | 'way' | 'home';
 const MAX_DETOUR = 10;
@@ -48,7 +49,6 @@ export default function Places() {
       w: work ? estDriveMins(work, r) : null,
       h: home ? estDriveMins(r, home) : null,
       detour: work && home ? Math.max(0, detourMins(work, r, home)) : null,
-      pos: work && home ? progressAlong(work, r, home) : 0,
       last: lastBallFor(r, weekdayIn(now, r.timezone))
     }));
     if (active === 'work') return enriched.sort((a, b) => (a.w ?? 0) - (b.w ?? 0));
@@ -117,21 +117,18 @@ export default function Places() {
               <p className="small muted" style={{ margin: '10px 2px 0', lineHeight: 1.45 }}>{hint}</p>
             </section>
 
-            {active === 'way' && (
-              <section className="panel blue" aria-label="Route from work to home" style={{ margin: '14px 20px 0', paddingBottom: 14 }}>
-                <div style={{ position: 'relative', height: 40 }}>
-                  <div style={{ position: 'absolute', left: 14, right: 14, top: 19, height: 2, background: '#9DB4E8' }} />
-                  <div style={{ position: 'absolute', left: 0, top: 6, width: 28, height: 28, borderRadius: 9999, background: 'var(--ink-deep)' }} />
-                  <div style={{ position: 'absolute', right: 0, top: 6, width: 28, height: 28, borderRadius: 9999, background: 'var(--bg)', boxShadow: 'inset 0 0 0 2px var(--ink-deep)' }} />
-                  {rows.map((x) => (
-                    <div key={x.r.id} title={x.r.name} style={{ position: 'absolute', top: 13, width: 14, height: 14, borderRadius: 9999, background: 'var(--blue)', boxShadow: '0 0 0 3px var(--blue-panel)', left: `calc(14px + (100% - 42px) * ${x.pos.toFixed(2)})` }} />
-                  ))}
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6, fontSize: 12, fontWeight: 500, color: 'var(--blue-ink)' }}>
-                  <span>Work</span><span>~{direct} min direct</span><span>Home</span>
-                </div>
-              </section>
-            )}
+            <section className="pad" style={{ paddingTop: 14 }}>
+              <RangeMap
+                work={work}
+                home={home}
+                route={active === 'way'}
+                height={300}
+                ranges={rows.map((x) => ({ range: x.r, lastBall: x.last, detail: badge(x) }))}
+              />
+              {active === 'way' && direct != null && (
+                <p className="tiny muted" style={{ margin: '8px 2px 0' }}>About {direct} min direct from work to home. Black dot: work, ring: home.</p>
+              )}
+            </section>
 
             <section className="list" style={{ paddingTop: 16 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>

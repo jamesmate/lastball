@@ -72,6 +72,7 @@ async function main() {
         address: [t['addr:street'], t['addr:city']].filter(Boolean).join(', ') || null,
         website: t.website ?? t['contact:website'] ?? null,
         phone: t.phone ?? t['contact:phone'] ?? null,
+        email: t.email ?? t['contact:email'] ?? null,
         timezone: area.timezone,
         floodlit: t.lit === 'yes' ? true : t.lit === 'no' ? false : null,
         covered_bays: t.covered === 'yes' ? true : null,
@@ -102,6 +103,7 @@ async function main() {
       const { count } = await db.from('range_hours').select('*', { count: 'exact', head: true }).eq('range_id', data.id);
       if (!count) {
         await db.from('range_hours').insert(hours.map((h) => ({ range_id: data.id, ...h, last_ball_min: null })));
+        await db.from('ranges').update({ hours_source: 'osm' }).eq('id', data.id);
       }
     }
   }

@@ -17,6 +17,7 @@ interface RangeRow {
   address: string | null;
   website: string | null;
   phone: string | null;
+  email?: string | null;
   timezone: string;
   rental_clubs: boolean | null;
   floodlit: boolean | null;
@@ -27,6 +28,11 @@ interface RangeRow {
   rental_price: string | null;
   last_verified_at: string | null;
   source_url: string | null;
+  hours_source?: Range['hoursSource'];
+  extracted_at?: string | null;
+  extraction_confidence?: number | null;
+  recent_issue_count?: number | null;
+  recent_issue?: Range['recentIssue'];
   hours: { weekday: number; open_min: number | null; close_min: number | null; last_ball_min: number | null }[] | null;
 }
 
@@ -38,6 +44,7 @@ const fromRow = (r: RangeRow): Range => ({
   address: r.address,
   website: r.website,
   phone: r.phone,
+  email: r.email ?? null,
   timezone: r.timezone,
   facilities: {
     rentalClubs: r.rental_clubs,
@@ -50,6 +57,11 @@ const fromRow = (r: RangeRow): Range => ({
   rentalPrice: r.rental_price,
   lastVerifiedAt: r.last_verified_at,
   sourceUrl: r.source_url,
+  hoursSource: r.hours_source ?? null,
+  extractedAt: r.extracted_at ?? null,
+  confidence: r.extraction_confidence ?? null,
+  recentIssueCount: r.recent_issue_count ?? 0,
+  recentIssue: r.recent_issue ?? null,
   hours: (r.hours ?? []).map<DayHours>((h) => ({
     weekday: h.weekday,
     open: h.open_min,

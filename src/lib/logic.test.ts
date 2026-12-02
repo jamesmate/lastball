@@ -57,3 +57,26 @@ describe('geo + ranking', () => {
     expect(rentals.every((r) => r.range.facilities.rentalClubs === true)).toBe(true);
   });
 });
+
+import { hoursTrust, trustExplainer } from './trust';
+
+describe('data trust', () => {
+  const byId = (id: string) => demoRanges.find((r) => r.id === id)!;
+  it('grades each kind of source', () => {
+    expect(hoursTrust(byId('demo-marina'))).toBe('confirmed');   // golfer confirmed 3 days ago
+    expect(hoursTrust(byId('demo-creek'))).toBe('website');      // fresh website read, high confidence
+    expect(hoursTrust(byId('demo-alquoz'))).toBe('check');       // OpenStreetMap only
+    expect(hoursTrust(byId('demo-ranches'))).toBe('check');      // golfer reported wrong hours
+    expect(hoursTrust(byId('demo-desert'))).toBe('unknown');     // no hours
+  });
+  it('a reported issue outranks an old confirmation', () => {
+    const r = { ...byId('demo-marina'), recentIssueCount: 1, recentIssue: 'closed' as const };
+    expect(hoursTrust(r)).toBe('check');
+    expect(trustExplainer(r)).toMatch(/found it closed/);
+  });
+  it('unknown-hours ranges are never shown as open late', () => {
+    const wed = new Date('2026-12-02T10:00:00Z');
+    const late = rankRanges(demoRanges, demoOrigin, '17:30', new Set(['late']), wed);
+    expect(late.map((r) => r.range.id)).not.toContain('demo-desert');
+  });
+});

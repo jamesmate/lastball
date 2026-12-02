@@ -8,8 +8,8 @@ A mobile-first PWA built with React, Vite and TypeScript, backed by Supabase (Po
 
 | Route | What it does |
 |---|---|
-| `/` Nearby | Ranges ranked by how long you'd get to hit after arriving, based on your free-from time, distance and filters (open late, rentals, floodlit, covered, tracking). |
-| `/range/:id` | Last ball and closing time, facilities, the week's hours, directions, and a "Was it open?" check that golfers fill in. |
+| `/` Nearby | The main search: start from near me, work, home, or any hotel or area. Ranges are ranked by how long you'd get to hit after arriving, shown as a list or on a map with last-ball pins. Ranges with no published hours get their own section instead of being hidden. |
+| `/range/:id` | Last ball and closing time, how far to trust the hours, facilities (unknowns shown as "Not listed"), the week's hours with their source, contact details (phone, email, website, address), a mini map, and a "Was it open?" check that golfers fill in. |
 | `/trips` | Upcoming work trips, and how many ranges are open late near each base for a chosen finish time. |
 | `/places` | Optional work and home addresses, with ranges sorted near work, near home, or on the way (smallest detour). |
 | `/saved` | Bookmarked ranges. |
@@ -30,7 +30,7 @@ npm run build      # typecheck + production build with service worker
 
 ## Connect real data
 
-1. Create a Supabase project, then run `supabase/migrations/0001_init.sql` in the SQL editor. It turns on PostGIS and creates the tables, the `ranges_near` / `range_by_id` functions and the RLS policies.
+1. Create a Supabase project, then run `supabase/migrations/0001_init.sql` and then `0002_contact_and_trust.sql` in the SQL editor, in that order. Together they turn on PostGIS and create the tables, the `ranges_near` / `range_by_id` functions, the RLS policies, and the contact and data-trust fields.
 2. `cp .env.example .env` and fill in:
    - `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` for the app
    - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `ANTHROPIC_API_KEY` for the pipeline. These are never sent to the browser.
@@ -50,6 +50,19 @@ npm run seed:osm -- --area hongkong   # also: sotogrande, richmond
 - **Golfers** confirm or correct listings from the detail screen. A "correct" answer updates `last_verified_at`.
 - Re-running is safe. Rows are keyed on `osm_id`, and blank values never overwrite good ones.
 
+## How uncertain data is handled
+
+Each range's hours get one trust level (`src/lib/trust.ts`), and every screen uses it:
+
+| Level | When | Shown as |
+|---|---|---|
+| Confirmed | A golfer said "all correct" in the last 60 days | Green "Confirmed" |
+| From venue site | Read from the venue's website within 90 days, with extractor confidence of at least 0.75 | Grey "From venue site" |
+| Check | Hours come from OpenStreetMap only, are old or low-confidence, or a golfer reported a problem in the last 30 days | Rust "Check hours" / "Reported issue", plus a coral box on the range page saying why |
+| Unknown | No hours on file | Listed under "Hours not published" with "Call to check", never counted as open late |
+
+Facilities nobody has stated show as "Not listed", never as "No". On the map, lime pins mean the hours look reliable, white pins mean check first, and `?` means the hours are unknown.
+
 ## Known gaps / next steps
 
 - **Drive times are estimates** (straight-line distance × 1.35 at ~40 km/h). Swap `src/lib/geo.ts` for a routing API (OSRM, Mapbox or Google Routes) to get real "on the way" detours.
@@ -57,6 +70,7 @@ npm run seed:osm -- --area hongkong   # also: sotogrande, richmond
 - **Time zones:** "free from" is treated as the venue's local time, which is right when you're there.
 - **Settings and trips** live in `localStorage` per device. Add Supabase Auth to sync them across devices.
 - **Attribution:** OSM data is ODbL, so keep "© OpenStreetMap contributors" visible in the app once real data is live.
+- **Map tiles** come from CARTO's free basemap, which is fine for a prototype. For production traffic, move to a paid tile plan (MapTiler, Mapbox or Stadia).
 
 ## Design
 

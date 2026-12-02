@@ -4,9 +4,13 @@ import type { Range } from '../lib/types';
 import { rangeById, submitVerification, type VerificationAnswer } from '../lib/api';
 import { fmt, fmtDuration, hoursFor, isOpenNow, lastBallFor, toMinutes, weekdayIn, windowAfter } from '../lib/time';
 import { useSaved, useSettings } from '../lib/store';
-import { IconBack, IconBookmark, IconNav } from '../components/Icons';
+import { IconBack, IconBookmark, IconNav, IconPhone } from '../components/Icons';
+import { RangeMap } from '../components/RangeMap';
+import { hoursTrust, trustBadge, trustExplainer } from '../lib/trust';
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
+const tel = (p: string) => p.replace(/[^+\d]/g, '');
 const yesNo = (v: boolean | null) => (v == null ? 'Not listed' : v ? 'Yes' : 'No');
 
 const ago = (iso: string | null): string => {
@@ -44,6 +48,8 @@ export default function RangeDetail() {
   const isSaved = saved.includes(range.id);
   const open = isOpenNow(range, now);
   const order = [1, 2, 3, 4, 5, 6, 0];
+  const trust = hoursTrust(range);
+  const badge = trustBadge(range);
 
   const answer = async (a: VerificationAnswer) => {
     setAnswered(a);
@@ -91,15 +97,29 @@ export default function RangeDetail() {
           </div>
         </section>
 
+        <section className="pad" style={{ paddingTop: 10 }}>
+          <div style={trust === 'check' || trust === 'unknown' ? { background: 'var(--coral-panel)', borderRadius: 14, padding: '10px 14px' } : { padding: '0 2px' }}>
+            <span className={`trust trust--${badge.tone}`}>{badge.text}</span>
+            <p className="small" style={{ margin: '4px 0 0', lineHeight: 1.45, color: 'var(--ink-deep)' }}>{trustExplainer(range)}</p>
+          </div>
+        </section>
+
         <section className="pad" style={{ paddingTop: 18 }}>
           <h2 className="h-section">What&rsquo;s there</h2>
           <div className="tiles">
-            <div className="tile"><div className="k">Rental clubs</div><div className="v">{yesNo(range.facilities.rentalClubs)}{range.rentalPrice ? ` · ${range.rentalPrice}` : ''}</div></div>
-            <div className="tile"><div className="k">Balls</div><div className="v">{range.ballPrice ?? 'Not listed'}</div></div>
-            <div className="tile"><div className="k">Floodlit</div><div className="v">{yesNo(range.facilities.floodlit)}</div></div>
-            <div className="tile"><div className="k">Covered bays</div><div className="v">{yesNo(range.facilities.coveredBays)}</div></div>
-            <div className="tile"><div className="k">Ball tracking</div><div className="v">{yesNo(range.facilities.ballTracking)}</div></div>
-            <div className="tile"><div className="k">Grass tees</div><div className="v">{yesNo(range.facilities.grassTees)}</div></div>
+            {([
+              ['Rental clubs', range.facilities.rentalClubs == null ? null : `${yesNo(range.facilities.rentalClubs)}${range.rentalPrice ? ` · ${range.rentalPrice}` : ''}`],
+              ['Balls', range.ballPrice],
+              ['Floodlit', range.facilities.floodlit == null ? null : yesNo(range.facilities.floodlit)],
+              ['Covered bays', range.facilities.coveredBays == null ? null : yesNo(range.facilities.coveredBays)],
+              ['Ball tracking', range.facilities.ballTracking == null ? null : yesNo(range.facilities.ballTracking)],
+              ['Grass tees', range.facilities.grassTees == null ? null : yesNo(range.facilities.grassTees)]
+            ] as [string, string | null][]).map(([k, v]) => (
+              <div className="tile" key={k}>
+                <div className="k">{k}</div>
+                <div className="v" style={v == null ? { color: 'var(--text-2)', fontWeight: 500 } : undefined}>{v ?? 'Not listed'}</div>
+              </div>
+            ))}
           </div>
         </section>
 
@@ -119,9 +139,40 @@ export default function RangeDetail() {
           </div>
           {range.sourceUrl && (
             <p className="tiny muted" style={{ margin: '8px 0 0' }}>
-              From the venue&rsquo;s <a href={range.sourceUrl} target="_blank" rel="noreferrer" style={{ textDecoration: 'underline' }}>website</a>. Call ahead if it matters.
+              Source: <a href={range.sourceUrl} target="_blank" rel="noreferrer" style={{ textDecoration: 'underline' }}>{hostOf(range.sourceUrl)}</a>
             </p>
           )}
+          {range.hoursSource === 'osm' && <p className="tiny muted" style={{ margin: '8px 0 0' }}>Source: OpenStreetMap</p>}
+        </section>
+
+        <section className="pad" style={{ paddingTop: 18 }}>
+          <h2 className="h-section">Contact</h2>
+          <div className="card" style={{ padding: '2px 16px' }}>
+            {range.phone && (
+              <a className="contact-row" href={`tel:${tel(range.phone)}`}>
+                <span className="k">Phone</span><span className="v">{range.phone}</span><IconPhone />
+              </a>
+            )}
+            {range.email && (
+              <a className="contact-row" href={`mailto:${range.email}`}>
+                <span className="k">Email</span><span className="v">{range.email}</span>
+              </a>
+            )}
+            {range.website && (
+              <a className="contact-row" href={range.website} target="_blank" rel="noreferrer">
+                <span className="k">Website</span><span className="v">{hostOf(range.website)}</span>
+              </a>
+            )}
+            <a className="contact-row" href={directions} target="_blank" rel="noreferrer">
+              <span className="k">Address</span><span className="v">{range.address ?? `${range.lat.toFixed(5)}, ${range.lng.toFixed(5)}`}</span>
+            </a>
+            {!range.phone && !range.email && !range.website && (
+              <div className="contact-row"><span className="v muted">No phone, email or website listed yet.</span></div>
+            )}
+          </div>
+          <div style={{ marginTop: 10 }}>
+            <RangeMap ranges={[{ range, lastBall: last }]} height={180} />
+          </div>
         </section>
 
         <section className="panel coral" style={{ margin: '18px 20px 20px', borderRadius: 18 }}>
@@ -152,7 +203,7 @@ export default function RangeDetail() {
 
       <div className="footer-bar" style={{ paddingBottom: 'calc(16px + env(safe-area-inset-bottom))' }}>
         <a className="btn-primary" href={directions} target="_blank" rel="noreferrer" style={{ flex: 1 }}><IconNav />Directions</a>
-        {range.phone && <a className="btn-outline" href={`tel:${range.phone}`} style={{ height: 47, borderRadius: 16, padding: '0 18px' }}>Call</a>}
+        {range.phone && <a className="btn-outline" href={`tel:${tel(range.phone)}`} style={{ height: 47, borderRadius: 16, padding: '0 18px', gap: 6 }}><IconPhone />Call</a>}
       </div>
     </div>
   );

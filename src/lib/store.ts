@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { Place, Trip } from './types';
+import type { OriginKind, Place, Trip } from './types';
 
 /** Per-device settings kept in localStorage. Wrapped so a blocked storage never breaks the app. */
 function read<T>(key: string, fallback: T): T {
@@ -41,7 +41,11 @@ export interface Settings {
   work: Place | null;
   home: Place | null;
   /** Which origin Nearby searches from. */
-  origin: 'here' | 'work' | 'home';
+  origin: OriginKind;
+  /** A hotel or area typed into the main search. */
+  searchPlace: Place | null;
+  /** Results shown as a list or on the map. */
+  view: 'list' | 'map';
 }
 
 export const defaultSettings: Settings = {
@@ -49,9 +53,15 @@ export const defaultSettings: Settings = {
   radiusKm: 15,
   work: null,
   home: null,
-  origin: 'here'
+  origin: 'here',
+  searchPlace: null,
+  view: 'list'
 };
 
-export const useSettings = () => useStored<Settings>('lb.settings', defaultSettings);
+export function useSettings(): [Settings, (v: Settings) => void] {
+  const [s, set] = useStored<Settings>('lb.settings', defaultSettings);
+  // Fill in fields added after a device first saved its settings.
+  return [{ ...defaultSettings, ...s }, set];
+}
 export const useTrips = () => useStored<Trip[]>('lb.trips', []);
 export const useSaved = () => useStored<string[]>('lb.saved', []);

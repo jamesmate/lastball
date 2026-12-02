@@ -16,3 +16,7 @@ export const IconPlus = ({ size = 18 }: P) => svg(size, <path d="M12 5v14M5 12h1
 export const IconBriefcase = ({ size = 14 }: P) => svg(size, <><rect x="4" y="8" width="16" height="12" rx="2" /><path d="M9 8V5h6v3" /></>);
 export const IconHome = ({ size = 14 }: P) => svg(size, <path d="M4 11l8-7 8 7v9H4z" />);
 export const IconTrash = ({ size = 16 }: P) => svg(size, <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />);
+export const IconSearch = ({ size = 18 }: P) => svg(size, <><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></>);
+export const IconPhone = ({ size = 16 }: P) => svg(size, <path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z" />);
+export const IconList = ({ size = 16 }: P) => svg(size, <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />);
+export const IconMap = ({ size = 16 }: P) => svg(size, <path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14" />);

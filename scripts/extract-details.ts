@@ -94,6 +94,9 @@ const tool = {
       covered_bays: { type: ['boolean', 'null'] },
       ball_tracking: { type: ['boolean', 'null'], description: 'Toptracer, Trackman Range, Inrange or similar on the bays' },
       grass_tees: { type: ['boolean', 'null'] },
+      phone: { type: ['string', 'null'], description: 'Phone number for the range or golf club, international format if shown' },
+      email: { type: ['string', 'null'] },
+      address: { type: ['string', 'null'], description: 'Street address as written' },
       confidence: { type: 'number', minimum: 0, maximum: 1, description: 'How sure you are the hours belong to the range itself' }
     },
     required: ['has_practice_range', 'hours', 'confidence']
@@ -105,6 +108,7 @@ interface Extracted {
   hours: { weekday: number; open?: string | null; close?: string | null; last_ball?: string | null; closed?: boolean }[];
   ball_price?: string | null; rental_clubs?: boolean | null; rental_price?: string | null;
   floodlit?: boolean | null; covered_bays?: boolean | null; ball_tracking?: boolean | null; grass_tees?: boolean | null;
+  phone?: string | null; email?: string | null; address?: string | null;
   confidence: number;
 }
 
@@ -128,7 +132,7 @@ async function extract(name: string, pages: { url: string; text: string }[]): Pr
 
 async function main() {
   const cutoff = new Date(Date.now() - STALE_DAYS * 86_400_000).toISOString();
-  let q = db.from('ranges').select('id, name, website').not('website', 'is', null);
+  let q = db.from('ranges').select('id, name, website, phone, email, address').not('website', 'is', null);
   if (!all) q = q.or(`extracted_at.is.null,extracted_at.lt.${cutoff}`);
   const { data: ranges, error } = await q;
   if (error) throw error;
@@ -156,6 +160,10 @@ async function main() {
       covered_bays: x.covered_bays ?? null,
       ball_tracking: x.ball_tracking ?? null,
       grass_tees: x.grass_tees ?? null,
+      // Contact details only fill gaps; OSM or golfer-entered values win.
+      phone: r.phone ? null : x.phone ?? null,
+      email: r.email ? null : x.email ?? null,
+      address: r.address ? null : x.address ?? null,
       source_url: source,
       extracted_at: new Date().toISOString(),
       extraction_confidence: x.confidence,
@@ -181,6 +189,7 @@ async function main() {
     if (hours.length) {
       const { error: hErr } = await db.from('range_hours').upsert(hours, { onConflict: 'range_id,weekday' });
       if (hErr) console.warn(`    hours not saved: ${hErr.message}`);
+      else await db.from('ranges').update({ hours_source: 'website' }).eq('id', r.id);
     }
   }
 }

@@ -26,6 +26,7 @@ export interface Range {
   address: string | null;
   website: string | null;
   phone: string | null;
+  email: string | null;
   timezone: string;
   facilities: Facilities;
   /** Free text as published by the venue, e.g. "AED 45 / 50 balls". */
@@ -34,6 +35,15 @@ export interface Range {
   hours: DayHours[];
   lastVerifiedAt: string | null;
   sourceUrl: string | null;
+  /** Where the hours came from. Null = no hours on file. */
+  hoursSource: 'osm' | 'website' | 'golfer' | null;
+  /** When the pipeline last read the venue website. */
+  extractedAt: string | null;
+  /** 0..1, how sure the extractor was that the hours are the range's own. */
+  confidence: number | null;
+  /** Golfer reports of problems in the last 30 days, since the last confirmation. */
+  recentIssueCount: number;
+  recentIssue: 'closed' | 'hours_wrong' | 'no_rentals' | 'other' | null;
 }
 
 export interface Place {
@@ -41,6 +51,8 @@ export interface Place {
   lat: number;
   lng: number;
 }
+
+export type OriginKind = 'here' | 'work' | 'home' | 'search';
 
 export interface Trip {
   id: string;
