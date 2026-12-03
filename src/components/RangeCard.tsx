@@ -27,7 +27,7 @@ export function RangeCard({ r }: { r: Result }) {
       )}
       <div className="card-foot">
         <span className="muted">{r.range.ballPrice ?? 'Price not listed'}</span>
-        <span style={{ fontWeight: 600, color: r.hoursKnown ? 'var(--blue)' : 'var(--text-2)' }}>
+        <span style={{ fontWeight: 600, color: r.hoursKnown ? 'var(--ink)' : 'var(--text-2)' }}>
           {!r.hoursKnown ? 'Call to check' : r.window && r.window > 0 ? `${fmtDuration(r.window)} once you arrive` : 'Closed by then'}
         </span>
       </div>

@@ -11,6 +11,7 @@ import { RangeMap } from '../components/RangeMap';
 import { SearchFrom } from '../components/SearchFrom';
 import { IconList, IconMap } from '../components/Icons';
 import { TabBar } from '../components/TabBar';
+import { Logo, Wordmark } from '../components/Logo';
 
 const FILTERS: { id: FilterId; label: string }[] = [
   { id: 'late', label: 'Open late' },
@@ -63,7 +64,7 @@ export default function Nearby() {
     <div className="shell">
       <div className="scroll">
         <header className="topbar">
-          <div className="brand"><span className="ball" aria-hidden="true" />Last Ball</div>
+          <div className="brand"><Logo variant="flat" size={30} /><Wordmark size={19} /></div>
           <span className="small muted">{today}</span>
         </header>
 

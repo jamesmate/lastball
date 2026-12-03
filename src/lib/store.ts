@@ -46,6 +46,8 @@ export interface Settings {
   searchPlace: Place | null;
   /** Results shown as a list or on the map. */
   view: 'list' | 'map';
+  /** Has this device seen the welcome screen? */
+  welcomed: boolean;
 }
 
 export const defaultSettings: Settings = {
@@ -55,7 +57,8 @@ export const defaultSettings: Settings = {
   home: null,
   origin: 'here',
   searchPlace: null,
-  view: 'list'
+  view: 'list',
+  welcomed: false
 };
 
 export function useSettings(): [Settings, (v: Settings) => void] {

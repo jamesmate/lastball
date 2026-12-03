@@ -9,10 +9,10 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg'],
       manifest: {
-        name: 'Last Ball',
-        short_name: 'Last Ball',
+        name: 'GolfNut',
+        short_name: 'GolfNut',
         description: 'Driving ranges still open after work — near your hotel, office or home.',
-        theme_color: '#FEFDFB',
+        theme_color: '#CBD810',
         background_color: '#FEFDFB',
         display: 'standalone',
         start_url: '/',

@@ -1,4 +1,6 @@
-# Last Ball
+# GolfNut
+
+_Formerly "Last Ball"._
 
 Find driving ranges you can still get to after work: near your hotel, office or home. It puts the **last-ball time** first and leaves out ranges that close before you could arrive.
 

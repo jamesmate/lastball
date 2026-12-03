@@ -90,8 +90,8 @@ export default function Trips() {
     <div className="shell">
       <div className="scroll" style={{ paddingBottom: 16 }}>
         <section className="pad" style={{ paddingTop: 24 }}>
-          <span className="eyebrow" style={{ background: 'var(--rust)' }}>Trip mode</span>
-          <h1 className="h-page" style={{ fontSize: 38, letterSpacing: -1.5, marginTop: 12 }}>Know your range <span className="accent-rust">before you land</span></h1>
+          <span className="eyebrow">Trip mode</span>
+          <h1 className="h-page" style={{ fontSize: 38, letterSpacing: -1.5, marginTop: 12 }}>Know your range <span className="accent-blue">before you land</span></h1>
           <p className="muted" style={{ margin: '10px 0 0', fontSize: 15, lineHeight: 1.5 }}>Add a work trip and your usual finish time. We&rsquo;ll line up the ranges still open when you get out.</p>
         </section>
 

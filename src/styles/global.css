@@ -16,6 +16,9 @@
   --coral-panel: #FFF3ED;
   --rust: #9A3412;
   --rust-text: #C2410C;
+  --acorn: #8A5A2B;
+  --acorn-light: #D9A66B;
+  --lime-wash: #EEF773;
   --r-sm: 14px;
   --r-card: 18px;
   --r-lg: 24px;
@@ -59,17 +62,23 @@ button { cursor: pointer; }
 .pad { padding: 0 20px; }
 
 /* Type */
-.h-display { margin: 0; font-size: 40px; font-weight: 600; line-height: 1; letter-spacing: -1.6px; }
-.h-page { margin: 0; font-size: 36px; font-weight: 600; line-height: 1; letter-spacing: -1.4px; }
+.h-display { margin: 0; font-size: 40px; font-weight: 600; line-height: 1.1; letter-spacing: -1.6px; }
+.h-page { margin: 0; font-size: 36px; font-weight: 600; line-height: 1.1; letter-spacing: -1.4px; }
 .h-section { margin: 0 0 10px; font-size: 18px; font-weight: 600; letter-spacing: -0.5px; }
-.accent-blue { color: var(--blue); }
+.accent-blue {
+  /* Headline highlight: lime marker behind ink text (GolfNut). Class name kept for compatibility. */
+  background: linear-gradient(transparent 12%, var(--lime-wash) 12%, var(--lime-wash) 92%, transparent 92%);
+  color: var(--ink); padding: 0 6px; border-radius: 8px;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+}
 .accent-rust { color: var(--rust-text); }
 .muted { color: var(--text-2); }
 .small { font-size: 13px; }
 .tiny { font-size: 12px; }
 .eyebrow {
   display: inline-block; font-size: 11px; font-weight: 600; letter-spacing: 0.6px;
-  text-transform: uppercase; padding: 5px 10px; border-radius: 9999px; color: #fff;
+  text-transform: uppercase; padding: 5px 10px; border-radius: 9999px;
+  background: var(--ink-deep); color: var(--lime-wash);
 }
 
 /* Header */
@@ -258,3 +267,18 @@ a.card:hover { transform: translateY(-2px); }
 a.contact-row .v { color: var(--blue); font-weight: 500; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
 input[type='search']::-webkit-search-cancel-button { display: none; }
+
+/* Welcome */
+.welcome-panel {
+  flex: 1; margin: 12px 12px 0; border-radius: 28px; background: var(--surface);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px;
+  position: relative; overflow: hidden;
+}
+.welcome-hill {
+  position: absolute; left: -40px; right: -40px; bottom: -120px; height: 260px; border-radius: 50%;
+  background: var(--lime-deep); box-shadow: inset 0 10px 0 rgba(255,255,255,0.3);
+}
+.btn-ink-lime {
+  height: 52px; border-radius: 16px; border: none; background: var(--ink-deep); color: var(--lime-wash);
+  display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 16px; font-weight: 600;
+}

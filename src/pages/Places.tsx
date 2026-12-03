@@ -84,7 +84,7 @@ export default function Places() {
       <div className="scroll" style={{ paddingBottom: 16 }}>
         <header className="topbar" style={{ paddingTop: 16 }}>
           <Link to="/" className="icon-btn" aria-label="Back to nearby"><IconBack /></Link>
-          <span className="eyebrow" style={{ background: 'var(--blue)' }}>My places</span>
+          <span className="eyebrow">My places</span>
         </header>
 
         <section className="pad" style={{ paddingTop: 16 }}>
